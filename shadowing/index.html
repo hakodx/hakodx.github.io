@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a68">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shadowing">
+<title>Business English Shadowing</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Business Shadowing</h1>
+  <div class="level-switch" role="tablist" id="levelSwitch"></div>
+</header>
+
+<main>
+  <!-- 例文練習 -->
+  <section id="view-practice" class="view active">
+    <div class="card" id="practiceCard">
+      <div class="meta"><span class="badge" id="pLevel"></span><span class="cat" id="pCat"></span><span class="counter" id="pCounter"></span></div>
+      <p class="en" id="pEn"></p>
+      <p class="ja" id="pJa"></p>
+      <div class="row toggles">
+        <label><input type="checkbox" id="hideText"> 英文を隠す</label>
+        <label><input type="checkbox" id="hideJa"> 和訳を隠す</label>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="pPrev" aria-label="前へ">‹</button>
+        <button class="btn" id="pListen">🔊 お手本</button>
+        <button class="btn ghost" id="pNext" aria-label="次へ">›</button>
+      </div>
+      <div class="mode-switch">
+        <label><input type="radio" name="mode" value="repeat" checked> リピート<small>（聞いてから）</small></label>
+        <label><input type="radio" name="mode" value="shadow"> シャドーイング<small>（同時・イヤホン推奨）</small></label>
+      </div>
+      <button class="btn primary big" id="pRecord">🎙 練習して採点</button>
+    </div>
+    <div class="result card hidden" id="pResult"></div>
+  </section>
+
+  <!-- YouTube -->
+  <section id="view-youtube" class="view">
+    <div id="ytList">
+      <p class="hint">レベルに合ったビジネス英語の動画です。動画を選んで、真似したい1文の区間（A→B）を指定して練習しましょう。</p>
+      <div class="video-grid" id="videoGrid"></div>
+      <details class="card add-video">
+        <summary>＋ 好きなYouTube動画を追加</summary>
+        <input type="url" id="customUrl" placeholder="https://www.youtube.com/watch?v=...">
+        <input type="text" id="customTitle" placeholder="タイトル（任意）">
+        <button class="btn" id="addCustom">追加</button>
+      </details>
+    </div>
+    <div id="ytPlayerView" class="hidden">
+      <button class="btn ghost small" id="ytBack">‹ 動画一覧</button>
+      <h2 class="yt-title" id="ytTitle"></h2>
+      <div class="player-wrap"><div id="ytPlayer"></div></div>
+      <a class="yt-open" id="ytOpen" target="_blank" rel="noopener">YouTubeアプリで開く ↗</a>
+      <div class="card">
+        <div class="row ab">
+          <button class="btn" id="setA">A 開始 <span id="aTime">--</span></button>
+          <button class="btn" id="setB">B 終了 <span id="bTime">--</span></button>
+        </div>
+        <div class="row ab-fine">
+          <button class="btn ghost small" data-nudge="a:-0.5">A −0.5s</button>
+          <button class="btn ghost small" data-nudge="a:0.5">A +0.5s</button>
+          <button class="btn ghost small" data-nudge="b:-0.5">B −0.5s</button>
+          <button class="btn ghost small" data-nudge="b:0.5">B +0.5s</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="playAB">▶ 区間再生</button>
+          <select id="ytRate" aria-label="再生速度">
+            <option value="0.75">0.75x</option><option value="1" selected>1.0x</option><option value="0.5">0.5x</option><option value="1.25">1.25x</option>
+          </select>
+          <label class="loop"><input type="checkbox" id="ytLoop"> ループ</label>
+        </div>
+        <label class="field-label" for="segText">この区間の英文（聞き取って入力／字幕からコピー）</label>
+        <textarea id="segText" rows="3" placeholder="例: Let's get started with today's agenda."></textarea>
+        <div class="row">
+          <button class="btn ghost small" id="saveSeg">💾 区間を保存</button>
+        </div>
+        <div class="mode-switch">
+          <label><input type="radio" name="ytmode" value="shadow" checked> 動画と同時に（イヤホン推奨）</label>
+          <label><input type="radio" name="ytmode" value="repeat"> 再生後にリピート</label>
+        </div>
+        <button class="btn primary big" id="ytRecord">🎙 シャドーイングして採点</button>
+      </div>
+      <div class="result card hidden" id="ytResult"></div>
+      <div class="card">
+        <h3>保存した区間</h3>
+        <ul class="seg-list" id="segList"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 記録 -->
+  <section id="view-stats" class="view">
+    <div class="kpis" id="kpis"></div>
+    <div class="card">
+      <div class="goal">
+        <canvas id="goalRing" width="96" height="96"></canvas>
+        <div><b>今日の目標</b><p id="goalText"></p></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="chart-head"><h3>スコア推移</h3>
+        <div class="seg" id="rangeSwitch"><button data-range="7">7日</button><button data-range="30" class="on">30日</button><button data-range="90">90日</button></div>
+      </div>
+      <canvas class="chart" id="scoreChart"></canvas>
+      <p class="legend"><i class="sw s1"></i>日別平均 <i class="sw s2"></i>7日移動平均</p>
+    </div>
+    <div class="card">
+      <h3>練習回数</h3>
+      <canvas class="chart" id="countChart"></canvas>
+      <p class="legend"><i class="sw" style="background:#22a06b"></i>初級 <i class="sw" style="background:#2f6fed"></i>中級 <i class="sw" style="background:#8a3ffc"></i>上級 <i class="sw" style="background:#e8a317"></i>目標</p>
+    </div>
+    <div class="card">
+      <h3>継続カレンダー（直近16週）</h3>
+      <canvas class="chart heat" id="heatmap"></canvas>
+    </div>
+    <div class="card">
+      <h3>スコア内訳（直近30日の平均）</h3>
+      <div id="breakdown"></div>
+    </div>
+    <div class="card">
+      <h3>最近の練習</h3>
+      <ul class="history" id="historyList"></ul>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <h3>お手本音声</h3>
+      <label class="field-label" for="voiceSel">音声</label>
+      <select id="voiceSel"></select>
+      <label class="field-label" for="rate">速度 <span id="rateVal"></span></label>
+      <input type="range" id="rate" min="0.6" max="1.2" step="0.05">
+    </div>
+    <div class="card">
+      <h3>1日の目標回数</h3>
+      <input type="number" id="goalInput" min="1" max="100">
+    </div>
+    <div class="card">
+      <h3>データ</h3>
+      <p class="hint">記録はこの端末のブラウザに保存されます。機種変更時はエクスポートしてください。</p>
+      <div class="row wrap">
+        <button class="btn" id="exportBtn">エクスポート</button>
+        <label class="btn">インポート<input type="file" id="importFile" accept="application/json" hidden></label>
+        <button class="btn danger" id="resetBtn">記録を削除</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>採点について</h3>
+      <p class="hint">音声認識の結果をお手本の英文と単語単位で照合します。<br>
+      <b>正確さ</b>（70%）: お手本の単語をどれだけ正しく言えたか／余計な語が少ないか<br>
+      <b>リズム</b>（15%）: お手本とほぼ同じ時間で言えたか<br>
+      <b>明瞭さ</b>（15%）: 音声認識の確信度（取得できない端末では正確さで代替）<br>
+      Android は Chrome、iPhone は Safari での利用を推奨します。</p>
+    </div>
+    <p class="hint center" id="supportNote"></p>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button data-view="practice" class="on"><span>📝</span>例文</button>
+  <button data-view="youtube"><span>▶️</span>YouTube</button>
+  <button data-view="stats"><span>📈</span>記録</button>
+  <button data-view="settings"><span>⚙️</span>設定</button>
+</nav>
+
+<div class="rec-overlay hidden" id="recOverlay">
+  <div class="rec-box">
+    <div class="pulse"></div>
+    <p id="recStatus">聞き取り中…</p>
+    <p class="interim" id="recInterim"></p>
+    <button class="btn primary" id="recStop">完了</button>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
