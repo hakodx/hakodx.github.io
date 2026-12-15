@@ -16,7 +16,13 @@ main{max-width:640px;margin:0 auto;padding:14px}
 .meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
 .badge{color:#fff;border-radius:6px;padding:2px 8px;font-weight:700}
 .counter{margin-left:auto}
-.en{font-size:21px;line-height:1.5;font-weight:600;margin:14px 0 6px;transition:filter .2s}
+.ptitle{font-size:16px;margin:10px 0 0}
+.en{font-size:18px;line-height:1.75;font-weight:500;margin:10px 0 8px;transition:filter .2s}
+.sent{cursor:pointer;border-radius:4px;transition:background .2s}
+.sent.cur{background:#fff3b0;color:#1b2333}
+.ja-box{margin:0 0 8px;font-size:14px}
+.ja-box summary{color:var(--accent);cursor:pointer;font-size:13px}
+.ja-box .ja{margin-top:8px;line-height:1.7}
 .ja{color:var(--sub);margin:0 0 12px;font-size:14px;transition:filter .2s}
 .blur{filter:blur(7px);user-select:none}
 .row{display:flex;gap:8px;align-items:center;margin:10px 0}
@@ -121,13 +127,14 @@ input[type=range]{width:100%}
 .tabbar button.on span{filter:none;opacity:1}
 
 /* recording overlay */
-.rec-overlay{position:fixed;inset:0;background:rgba(10,20,40,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
-.rec-box{background:#fff;width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:24px 20px calc(24px + env(safe-area-inset-bottom));text-align:center}
-.pulse{width:64px;height:64px;border-radius:50%;background:var(--bad);margin:0 auto 12px;animation:pulse 1.2s infinite}
+.rec-overlay{position:fixed;inset:0;background:rgba(10,20,40,.18);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.rec-box{background:#fff;width:100%;max-width:640px;border-radius:22px 22px 0 0;padding:14px 18px calc(14px + env(safe-area-inset-bottom));text-align:center;box-shadow:0 -6px 24px rgba(0,0,0,.15)}
+.rec-time{margin:0;font-variant-numeric:tabular-nums;color:var(--sub);font-size:13px}
+.pulse{width:40px;height:40px;border-radius:50%;background:var(--bad);margin:0 auto 12px;animation:pulse 1.2s infinite}
 .pulse.wait{background:var(--accent)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(214,69,69,.5)}100%{box-shadow:0 0 0 26px rgba(214,69,69,0)}}
 #recStatus{font-weight:700;margin:6px 0}
-.interim{min-height:3em;color:var(--sub);font-size:15px}
+.interim{min-height:2.8em;max-height:2.8em;overflow:hidden;color:var(--sub);font-size:14px;line-height:1.4;display:flex;align-items:flex-end;justify-content:center}
 .rec-box .btn{width:100%}
 
 @media (prefers-color-scheme:dark){
@@ -139,4 +146,5 @@ input[type=range]{width:100%}
   .seg button.on{background:#2b3446}
   .w.ok{background:#173a2b;color:#7fe0b0}.w.miss{background:#3d1d1d;color:#ff9a9a}.w.sub{background:#3b2f14;color:#ffd27a}
   .tip{background:#1d2a45}
+  .sent.cur{background:#5c4f12;color:#fff}
 }

@@ -1,4 +1,4 @@
-const CACHE = 'shadowing-v1';
+const CACHE = 'shadowing-v2';
 const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

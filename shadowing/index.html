@@ -23,15 +23,16 @@
   <section id="view-practice" class="view active">
     <div class="card" id="practiceCard">
       <div class="meta"><span class="badge" id="pLevel"></span><span class="cat" id="pCat"></span><span class="counter" id="pCounter"></span></div>
+      <h2 class="ptitle" id="pTitle"></h2>
       <p class="en" id="pEn"></p>
-      <p class="ja" id="pJa"></p>
+      <details class="ja-box"><summary>和訳を表示</summary><p class="ja" id="pJa"></p></details>
       <div class="row toggles">
         <label><input type="checkbox" id="hideText"> 英文を隠す</label>
-        <label><input type="checkbox" id="hideJa"> 和訳を隠す</label>
+        <span class="hint">文をタップするとその文だけ再生</span>
       </div>
       <div class="row">
         <button class="btn ghost" id="pPrev" aria-label="前へ">‹</button>
-        <button class="btn" id="pListen">🔊 お手本</button>
+        <button class="btn" id="pListen">🔊 お手本を聞く</button>
         <button class="btn ghost" id="pNext" aria-label="次へ">›</button>
       </div>
       <div class="mode-switch">
@@ -177,6 +178,7 @@
   <div class="rec-box">
     <div class="pulse"></div>
     <p id="recStatus">聞き取り中…</p>
+    <p class="rec-time" id="recTime"></p>
     <p class="interim" id="recInterim"></p>
     <button class="btn primary" id="recStop">完了</button>
   </div>

@@ -105,72 +105,98 @@ function loadVoices() {
   }
   sel.value = state.settings.voice;
 }
-function speak(text) {
+const splitSentences = t => (t.match(/[^.!?]+[.!?]+["')]*|[^.!?]+$/g) || [t]).map(x => x.trim()).filter(Boolean);
+let speakId = 0, speaking = false, curEnd = null;
+// 文ごとに発話キューへ積む（長文の途切れ防止＋現在の文をハイライト）。戻り値: 実再生秒数（中断時は null）
+function speakAll(sentences, onIdx) {
   return new Promise(resolve => {
     if (!('speechSynthesis' in window)) return resolve(0);
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    const id = ++speakId; speechSynthesis.cancel(); speaking = true;
     const v = voices.find(v => v.voiceURI === state.settings.voice);
-    if (v) u.voice = v;
-    u.lang = v ? v.lang : 'en-US';
-    u.rate = state.settings.rate;
-    let t0 = 0;
-    u.onstart = () => (t0 = performance.now());
-    const done = () => resolve(t0 ? (performance.now() - t0) / 1000 : 0);
-    u.onend = done; u.onerror = done;
-    speechSynthesis.speak(u);
+    let t0 = 0, done = false, last = sentences.length - 1;
+    const words = sentences.join(' ').split(/\s+/).length;
+    const safety = setTimeout(() => end(!!t0), (words / (1.2 * state.settings.rate) + 15) * 1000); // イベントが来ない端末向けの保険
+    const end = ok => { if (done) return; done = true; clearTimeout(safety); if (id === speakId) speaking = false; onIdx && onIdx(-1); resolve(ok && id === speakId && t0 ? (performance.now() - t0) / 1000 : null); };
+    curEnd = end;
+    sentences.forEach((text, i) => {
+      const u = new SpeechSynthesisUtterance(text);
+      if (v) u.voice = v; u.lang = v ? v.lang : 'en-US'; u.rate = state.settings.rate;
+      u.onstart = () => { if (id !== speakId) return; if (!t0) t0 = performance.now(); onIdx && onIdx(i); };
+      u.onerror = () => { if (id !== speakId) end(false); else if (i === last) end(true); };
+      if (i === last) u.onend = () => end(true);
+      speechSynthesis.speak(u);
+    });
   });
 }
+const speak = text => speakAll([text]);
+function stopSpeak() { speakId++; speaking = false; if (curEnd) { const f = curEnd; curEnd = null; f(false); } if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
 /* ========== 音声認識 ========== */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-function listen({ maxSec = 15, onStart } = {}) {
+let rec = null, stopListening = () => {};
+// 長文に対応：認識が途中で切れても自動で再開し、完了ボタン・無音・時間上限で終了
+function listen({ maxSec = 15, onStart, silenceStop = 0 } = {}) {
   return new Promise(resolve => {
     if (!SR) { alert('この端末のブラウザは音声認識に対応していません。Android は Chrome、iPhone は Safari をご利用ください。'); return resolve(null); }
-    const overlay = $('#recOverlay'), interimEl = $('#recInterim'), statusEl = $('#recStatus');
-    rec = new SR();
-    rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-    let finals = [], confs = [], interim = '', tStart = 0, tSpeech = 0, tFirst = 0, tLast = 0, finished = false, timer;
-    overlay.classList.remove('hidden'); interimEl.textContent = ''; statusEl.textContent = '準備中…';
+    const overlay = $('#recOverlay'), interimEl = $('#recInterim'), statusEl = $('#recStatus'), timeEl = $('#recTime');
+    let finals = [], confs = [], interim = '', tStart = 0, tSpeech = 0, tFirst = 0, tLast = 0;
+    let finished = false, userStopped = false, started = false, restarts = 0, ticker;
+    overlay.classList.remove('hidden'); interimEl.textContent = ''; timeEl.textContent = ''; statusEl.textContent = '準備中…';
     $('.pulse').classList.add('wait');
     const finish = () => {
-      if (finished) return; finished = true; clearTimeout(timer);
-      overlay.classList.add('hidden');
-      const said = (finals.join(' ') + ' ' + interim).trim();
+      if (finished) return; finished = true; clearInterval(ticker);
+      overlay.classList.add('hidden'); stopListening = () => {};
+      const said = (finals.join(' ') + ' ' + interim).replace(/\s+/g, ' ').trim();
       const confidence = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : 0;
       // 発話開始（speechstart、無ければ認識開始+0.3秒）から最後の認識結果まで。結果通知の遅延分を差し引く
       const begin = tSpeech || (tStart + 300);
       const userDur = tLast && tLast > begin ? Math.max(0.3, (tLast - begin) / 1000 - 0.25) : 0;
       resolve({ said, confidence, userDur, tStart });
     };
-    rec.onstart = () => {
-      tStart = performance.now(); statusEl.textContent = '🎙 聞き取り中… 話してください';
-      $('.pulse').classList.remove('wait');
-      onStart && onStart();
-      timer = setTimeout(() => rec.stop(), maxSec * 1000);
+    const stopNow = () => { userStopped = true; try { rec.stop(); } catch { finish(); } setTimeout(finish, 1500); };
+    stopListening = stopNow;
+    const startRec = () => {
+      rec = new SR();
+      rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+      rec.onstart = () => {
+        if (started) return; started = true;
+        tStart = performance.now(); statusEl.textContent = '🎙 聞き取り中… 話してください';
+        $('.pulse').classList.remove('wait');
+        onStart && onStart();
+        ticker = setInterval(() => {
+          const el = (performance.now() - tStart) / 1000;
+          timeEl.textContent = `${Math.floor(el / 60)}:${String(Math.floor(el % 60)).padStart(2, '0')}`;
+          if (el > maxSec) stopNow();
+          if (silenceStop && tLast && performance.now() - tLast > silenceStop * 1000) stopNow();
+        }, 250);
+      };
+      rec.onspeechstart = () => { if (!tSpeech) tSpeech = performance.now(); };
+      rec.onresult = e => {
+        const now = performance.now();
+        if (!tFirst) tFirst = now; tLast = now;
+        interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) { finals.push(r[0].transcript.trim()); if (r[0].confidence) confs.push(r[0].confidence); }
+          else interim += r[0].transcript;
+        }
+        interimEl.textContent = (finals.join(' ') + ' ' + interim).trim().slice(-160);
+      };
+      rec.onerror = e => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { userStopped = true; alert('マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。'); }
+      };
+      rec.onend = () => {
+        // 途中で切れた場合は自動再開（確定前の途中結果は保持）
+        if (interim) { finals.push(interim.trim()); interim = ''; }
+        if (!userStopped && !finished && restarts < 40) { restarts++; try { startRec(); return; } catch {} }
+        finish();
+      };
+      rec.start();
     };
-    rec.onspeechstart = () => { if (!tSpeech) tSpeech = performance.now(); };
-    rec.onresult = e => {
-      const now = performance.now();
-      if (!tFirst) tFirst = now; tLast = now;
-      interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        if (r.isFinal) { finals.push(r[0].transcript.trim()); if (r[0].confidence) confs.push(r[0].confidence); }
-        else interim += r[0].transcript;
-      }
-      interimEl.textContent = (finals.join(' ') + ' ' + interim).trim();
-    };
-    rec.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') alert('マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。');
-    };
-    rec.onend = finish;
-    $('#recStop').onclick = () => { try { rec.stop(); } catch { finish(); } setTimeout(finish, 1200); };
-    try { rec.start(); } catch (err) { finish(); }
+    $('#recStop').onclick = stopNow;
+    try { startRec(); } catch { finish(); }
   });
 }
-const stopListening = () => { try { rec && rec.stop(); } catch {} };
 
 /* ========== 結果表示・履歴 ========== */
 function renderResult(el, res, extra = '') {
@@ -184,7 +210,7 @@ function renderResult(el, res, extra = '') {
   const misses = res.ops.filter(o => o.t !== 'ok' && o.t !== 'extra' && o.r.orig).map(o => o.r.orig.replace(/[^\w']/g, ''));
   let tip = '';
   if (!res.said) tip = '音声が認識されませんでした。マイクに近づいて、はっきり話してみましょう。';
-  else if (res.acc < 60) tip = 'まずは「リピート」モードで、ゆっくり1文ずつ練習しましょう。速度を下げるのも効果的です。';
+  else if (res.acc < 60) tip = 'まずは「リピート」モードや、文をタップして1文ずつ練習しましょう。設定で速度を下げるのも効果的です。';
   else if (res.rhythm != null && res.rhythm < 60) tip = 'お手本とのテンポ差が大きいようです。音の強弱やつながり（リンキング）を意識して真似しましょう。';
   else if (misses.length) tip = `「${misses.slice(0, 3).join('」「')}」を重点的に練習しましょう。`;
   else tip = '完璧です！ 次は英文を隠して挑戦してみましょう。';
@@ -219,36 +245,57 @@ function addHistory(entry) {
 const levelPhrases = () => PHRASES.filter(p => p.level === state.level);
 function curPhrase() { const list = levelPhrases(); const i = (state.idx[state.level] || 0) % list.length; return { p: list[i], i, n: list.length }; }
 function renderPractice() {
+  stopSpeak();
   const { p, i, n } = curPhrase(), L = LEVELS[state.level];
   $('#pLevel').textContent = `${L.label} ${L.cefr}`; $('#pLevel').style.background = L.color;
-  $('#pCat').textContent = p.cat; $('#pCounter').textContent = `${i + 1} / ${n}`;
+  $('#pCat').textContent = p.cat;
   const best = Math.max(-1, ...state.history.filter(h => h.itemId === p.id).map(h => h.score));
-  if (best >= 0) $('#pCounter').textContent += `　ベスト ${best}`;
-  $('#pEn').textContent = p.en; $('#pJa').textContent = p.ja;
+  $('#pCounter').textContent = `${i + 1} / ${n}　約${estSec(p.en, state.settings.rate)}秒` + (best >= 0 ? `　ベスト ${best}` : '');
+  $('#pTitle').textContent = p.title || '';
+  $('#pEn').innerHTML = splitSentences(p.en).map((t, k) => `<span class="sent" data-s="${k}">${esc(t)}</span>`).join(' ');
+  $('#pJa').textContent = p.ja;
   $('#pEn').classList.toggle('blur', $('#hideText').checked);
-  $('#pJa').classList.toggle('blur', $('#hideJa').checked);
   $('#pResult').classList.add('hidden');
+  setListenBtn(false);
 }
-function step(d) { const n = levelPhrases().length; state.idx[state.level] = ((state.idx[state.level] || 0) + d + n) % n; store.set('idx', state.idx); renderPractice(); }
+function highlight(k) {
+  $$('#pEn .sent').forEach(el => el.classList.toggle('cur', +el.dataset.s === k));
+  const el = k >= 0 && $(`#pEn .sent[data-s="${k}"]`);
+  if (el && !$('#pEn').classList.contains('blur')) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function setListenBtn(on) { $('#pListen').textContent = on ? '⏹ 停止' : '🔊 お手本を聞く'; }
+async function listenModel() {
+  if (speaking) { stopSpeak(); setListenBtn(false); return; }
+  const { p } = curPhrase(); setListenBtn(true);
+  const d = await speakAll(splitSentences(p.en), highlight);
+  setListenBtn(false);
+  if (d) lastRefDur[p.id + state.settings.rate] = d;
+}
+function step(d) { const n = levelPhrases().length; state.idx[state.level] = ((state.idx[state.level] || 0) + d + n) % n; store.set('idx', state.idx); renderPractice(); window.scrollTo(0, 0); }
 let lastRefDur = {};
 async function practice() {
-  const { p } = curPhrase();
+  const { p } = curPhrase(), sents = splitSentences(p.en);
   const mode = document.querySelector('input[name=mode]:checked').value;
-  let refDur = lastRefDur[p.id + state.settings.rate] || 0;
+  const key = p.id + state.settings.rate, est = estSec(p.en, state.settings.rate);
+  let refDur = lastRefDur[key] || 0;
+  stopSpeak(); setListenBtn(false);
   if (mode === 'repeat') {
-    $('#pRecord').disabled = true; $('#pRecord').textContent = '🔊 お手本を再生中…';
-    refDur = await speak(p.en) || refDur;
+    $('#pRecord').disabled = true; $('#pRecord').textContent = '🔊 お手本を再生中…（終わったら話してください）';
+    const d = await speakAll(sents, highlight);
     $('#pRecord').disabled = false; $('#pRecord').textContent = '🎙 練習して採点';
-    if (refDur) lastRefDur[p.id + state.settings.rate] = refDur;
+    if (d == null) return; refDur = d || refDur; if (d) lastRefDur[key] = d;
   }
   let speakP = null;
-  const est = Math.max(4, p.en.split(' ').length * 0.55 / state.settings.rate);
-  const r = await listen({ maxSec: est * 2 + 4, onStart: () => { if (mode === 'shadow') speakP = speak(p.en); } });
-  if (speakP) { const d = await speakP; if (d) { refDur = d; lastRefDur[p.id + state.settings.rate] = d; } }
+  const r = await listen({
+    maxSec: est * 2 + 15, silenceStop: mode === 'repeat' ? 4 : 0,
+    onStart: () => { if (mode === 'shadow') speakP = speakAll(sents, highlight).then(d => { setTimeout(stopListening, 2500); return d; }); },
+  });
+  if (speakP) { if (speaking) stopSpeak(); const d = await speakP; if (d) { refDur = d; lastRefDur[key] = d; } }
+  highlight(-1);
   if (!r) return;
-  const res = score(p.en, r.said, { refDur: refDur || est * 0.8, userDur: r.userDur, confidence: r.confidence });
-  if (r.said) addHistory({ level: state.level, source: 'phrase', itemId: p.id, text: p.en, said: r.said, score: res.total, acc: res.acc, rhythm: res.rhythm, clarity: res.clarity, mode });
-  renderResult($('#pResult'), res, `<div class="row"><button class="btn" onclick="practice()">もう一度</button><button class="btn primary" onclick="step(1)">次の例文 ›</button></div>`);
+  const res = score(p.en, r.said, { refDur: refDur || est, userDur: r.userDur, confidence: r.confidence });
+  if (r.said) addHistory({ level: state.level, source: 'phrase', itemId: p.id, text: p.title || p.en, said: r.said, score: res.total, acc: res.acc, rhythm: res.rhythm, clarity: res.clarity, mode });
+  renderResult($('#pResult'), res, `<div class="row"><button class="btn" onclick="practice()">もう一度</button><button class="btn primary" onclick="step(1)">次の教材 ›</button></div>`);
 }
 
 /* ========== YouTube ========== */
@@ -328,7 +375,7 @@ async function ytPractice() {
   const mode = document.querySelector('input[name=ytmode]:checked').value;
   const refDur = (seg.b - seg.a) / (+$('#ytRate').value);
   if (mode === 'repeat') await new Promise(res => playAB(res));
-  const r = await listen({ maxSec: refDur * 2 + 4, onStart: () => { if (mode === 'shadow') playAB(() => setTimeout(stopListening, 1500)); } });
+  const r = await listen({ maxSec: refDur * 2 + 6, silenceStop: mode === 'repeat' ? 3 : 0, onStart: () => { if (mode === 'shadow') playAB(() => setTimeout(stopListening, 1500)); } });
   if (!r) return;
   const res = score(text, r.said, { refDur, userDur: r.userDur, confidence: r.confidence });
   const i = saveSeg(true);
@@ -475,10 +522,15 @@ function bind() {
   };
   $$('.tabbar button').forEach(b => (b.onclick = () => show(b.dataset.view)));
   $('#pPrev').onclick = () => step(-1); $('#pNext').onclick = () => step(1);
-  $('#pListen').onclick = () => speak(curPhrase().p.en).then(d => d && (lastRefDur[curPhrase().p.id + state.settings.rate] = d));
+  $('#pListen').onclick = listenModel;
+  $('#pEn').addEventListener('click', e => {
+    const el = e.target.closest('.sent'); if (!el) return;
+    if ($('#pEn').classList.contains('blur')) { $('#pEn').classList.remove('blur'); return; }
+    const k = +el.dataset.s; setListenBtn(true);
+    speakAll([el.textContent], i => highlight(i < 0 ? -1 : k)).then(() => setListenBtn(false));
+  });
   $('#pRecord').onclick = practice;
-  $('#hideText').onchange = $('#hideJa').onchange = () => { $('#pEn').classList.toggle('blur', $('#hideText').checked); $('#pJa').classList.toggle('blur', $('#hideJa').checked); };
-  $('#pEn').onclick = () => $('#pEn').classList.remove('blur'); $('#pJa').onclick = () => $('#pJa').classList.remove('blur');
+  $('#hideText').onchange = () => $('#pEn').classList.toggle('blur', $('#hideText').checked);
   // YouTube
   $('#videoGrid').onclick = e => { const b = e.target.closest('.vcard'); b && openVideo(b.dataset.id); };
   $('#ytBack').onclick = closeVideo;
@@ -505,7 +557,7 @@ function bind() {
   // 設定
   const saveSettings = () => store.set('settings', state.settings);
   $('#rate').value = state.settings.rate; $('#rateVal').textContent = state.settings.rate + 'x';
-  $('#rate').oninput = e => { state.settings.rate = +e.target.value; $('#rateVal').textContent = state.settings.rate + 'x'; saveSettings(); };
+  $('#rate').oninput = e => { state.settings.rate = +e.target.value; $('#rateVal').textContent = state.settings.rate + 'x'; saveSettings(); renderPractice(); };
   $('#voiceSel').onchange = e => { state.settings.voice = e.target.value; saveSettings(); speak('Hello, nice to meet you.'); };
   $('#goalInput').value = state.settings.goal;
   $('#goalInput').onchange = e => { state.settings.goal = Math.max(1, +e.target.value || 10); saveSettings(); };
