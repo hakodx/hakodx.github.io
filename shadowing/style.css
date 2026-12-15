@@ -16,7 +16,7 @@ main{max-width:640px;margin:0 auto;padding:14px}
 .meta{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--sub)}
 .badge{color:#fff;border-radius:6px;padding:2px 8px;font-weight:700}
 .counter{margin-left:auto}
-.ptitle{font-size:16px;margin:10px 0 0}
+.psel{width:100%!important;margin-top:10px;font-weight:700;font-size:16px}
 .en{font-size:18px;line-height:1.75;font-weight:500;margin:10px 0 8px;transition:filter .2s}
 .sent{cursor:pointer;border-radius:4px;transition:background .2s}
 .sent.cur{background:#fff3b0;color:#1b2333}

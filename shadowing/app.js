@@ -251,7 +251,10 @@ function renderPractice() {
   $('#pCat').textContent = p.cat;
   const best = Math.max(-1, ...state.history.filter(h => h.itemId === p.id).map(h => h.score));
   $('#pCounter').textContent = `${i + 1} / ${n}　約${estSec(p.en, state.settings.rate)}秒` + (best >= 0 ? `　ベスト ${best}` : '');
-  $('#pTitle').textContent = p.title || '';
+  $('#pSelect').innerHTML = levelPhrases().map((q, k) => {
+    const b = Math.max(-1, ...state.history.filter(h => h.itemId === q.id).map(h => h.score));
+    return `<option value="${k}" ${k === i ? 'selected' : ''}>${k + 1}. ${esc(q.title)}${b >= 0 ? `（ベスト ${b}）` : ''}</option>`;
+  }).join('');
   $('#pEn').innerHTML = splitSentences(p.en).map((t, k) => `<span class="sent" data-s="${k}">${esc(t)}</span>`).join(' ');
   $('#pJa').textContent = p.ja;
   $('#pEn').classList.toggle('blur', $('#hideText').checked);
@@ -523,6 +526,7 @@ function bind() {
   $$('.tabbar button').forEach(b => (b.onclick = () => show(b.dataset.view)));
   $('#pPrev').onclick = () => step(-1); $('#pNext').onclick = () => step(1);
   $('#pListen').onclick = listenModel;
+  $('#pSelect').onchange = e => { state.idx[state.level] = +e.target.value; store.set('idx', state.idx); renderPractice(); };
   $('#pEn').addEventListener('click', e => {
     const el = e.target.closest('.sent'); if (!el) return;
     if ($('#pEn').classList.contains('blur')) { $('#pEn').classList.remove('blur'); return; }
